@@ -1,61 +1,131 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+// Tunable arcade parameters, foundry palette, and risk-reward scoring tables for KILNWIRE.
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
+export const MAX_FRAME_DT = 0.08;
 
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
+export const CANVAS_SIZE = Object.freeze({
+  width: 1280,
+  height: 720,
+});
 
-export const LIVES = 3;
+export const ARENA = Object.freeze({
+  left: 36,
+  top: 78,
+  right: 1244,
+  bottom: 682,
+  width: 1208,
+  height: 604,
+  cx: 640,
+  cy: 380,
+});
 
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
+export const PALETTE = Object.freeze({
+  bezelBg: '#080c15',
+  bezelInner: '#0d1322',
+  floorOuter: '#090f1e',
+  floorInner: '#152442',
+  floorGrid: 'rgba(214, 180, 110, 0.08)',
+  floorRing: 'rgba(214, 180, 110, 0.16)',
+  brass: '#d4af63',
+  brassBright: '#f5d98e',
+  brassDark: '#6b5328',
+  ink: '#070a12',
+  ivory: '#fffdf4',
+  mutedText: '#9aaac7',
 
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
+  // Player & friendly cyan-gold cues
+  playerHull: '#32efe3',
+  playerTrim: '#1399a6',
+  playerCore: '#ffffff',
+  playerShot: '#7efcf2',
+  dashArc: '#42fff2',
+  dashOverdrive: '#ffd859',
+  grazeGold: '#ffd35c',
 
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
+  // Threats: high-contrast vermilion, molten amber, crimson, violet
+  hazardCore: '#fff7e8',
+  hazardRed: '#ff3658',
+  hazardOrange: '#ff822e',
+  hazardAmber: '#ffb838',
+  hazardMagenta: '#ff3dc8',
+  hazardViolet: '#b45cff',
+  telegraphFill: 'rgba(255, 54, 88, 0.16)',
+  telegraphStroke: '#ff4b6b',
 
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
+  // Pickups & positive feedback
+  shardGold: '#ffd95a',
+  shardEdge: '#ff9c2a',
+  shieldGreen: '#4ef29c',
+  overdriveTint: 'rgba(255, 198, 72, 0.11)',
+});
 
-export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
-};
+export const PLAYER_SPEC = Object.freeze({
+  moveSpeed: 390,
+  focusSpeed: 235,
+  hullRadius: 17,
+  coreHitRadius: 5.5,
+  grazeRadius: 56,
+  closeKillRadius: 165,
+  magnetRadius: 145,
+  fireInterval: 0.115,
+  bulletSpeed: 960,
+  bulletDamage: 8.5,
+  dashDistance: 245,
+  dashDuration: 0.14,
+  dashCooldown: 1.45,
+  dashHitRadius: 38,
+  dashCancelRadius: 60,
+  dashDamage: 68,
+  dashBufferSeconds: 0.12,
+  invulnAfterHit: 2.1,
+  startingLives: 3,
+  maxLives: 5,
+  startingCredits: 2,
+});
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const RISK_RULES = Object.freeze({
+  maxChain: 16,
+  chainDuration: 4.8,
+  overdriveChain: 8,
+  overdriveDuration: 7.5,
+  overdriveChargeGoal: 100,
+  grazeChargeGain: 14,
+  grazeCooldownPerBullet: 0.32,
+  dashChargeRefundPerGraze: 0.24,
+  counterBonusWindow: 1.0,
+  extraLifeThresholds: Object.freeze([45000, 140000, 300000]),
+});
 
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+export const SCORE_TABLE = Object.freeze({
+  normalKill: 120,
+  closeKill: 260,
+  snapKill: 420,
+  counterKill: 640,
+  bossPhase: 4500,
+  bossDefeat: 12000,
+  grazeTick: 40,
+  bulletCancel: 65,
+  shardValue: 90,
+  waveClearBase: 1500,
+  noHitWaveBonus: 2000,
+});
+
+export const GAME_MODES = Object.freeze([
+  { id: 'arcade', label: 'ARCADE', subtitle: '10 Waves + Endless Loop' },
+  { id: 'bossrush', label: 'BOSS RUSH', subtitle: 'Wardens & Sovereigns' },
+  { id: 'daily', label: 'DAILY SEED', subtitle: 'Fixed Seed Challenge' },
+]);
+
+export const STORAGE_KEYS = Object.freeze({
+  highScores: 'kilnwire_highscores_v1',
+  bestScore: 'kilnwire_best_v1',
+  muted: 'kilnwire_muted_v1',
+});
+
+export const DEFAULT_HIGH_SCORES = Object.freeze([
+  { initials: 'KIL', score: 168400, wave: 10, mode: 'ARCADE' },
+  { initials: 'ARC', score: 114200, wave: 8, mode: 'ARCADE' },
+  { initials: 'VEX', score: 78650, wave: 6, mode: 'ARCADE' },
+  { initials: 'SOL', score: 46900, wave: 4, mode: 'ARCADE' },
+  { initials: 'NIX', score: 24500, wave: 3, mode: 'ARCADE' },
+]);

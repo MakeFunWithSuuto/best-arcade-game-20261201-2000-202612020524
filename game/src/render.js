@@ -1,141 +1,420 @@
-// Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
-// is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// rectangles and circles, canvas text for the HUD and the panels. Text that holds a number is
-// rebuilt only when the number changes, so a frame allocates nothing.
-import { FIELD, FONT, LIVES, PALETTE } from './config.js';
-import { KIND_COIN } from './world.js';
+// Layered canvas compositor: hammered-slate foundry arena, effects, sprites, and HUD.
+import { ARENA, CANVAS_SIZE, PALETTE } from './config.js';
+import {
+  drawBossSprite,
+  drawEnemySprite,
+  drawHazardProjectile,
+  drawPlayerBullet,
+  drawPlayerCraft,
+  drawScoreShard,
+  drawTelegraphZone,
+} from './sprites.js';
+import {
+  drawArcadeHud,
+  drawDeathReticle,
+  drawGameOverOverlay,
+  drawPausedOverlay,
+  drawTitleOverlay,
+} from './hud.js';
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_PAUSED = 'paused';
-export const SCREEN_OVER = 'over';
+function drawArenaFloor(ctx, world) {
+  const isOverdrive = world.scoring.overdriveTimer > 0;
 
-/** The panel's width; its height grows with its lines: room for the title, the lines and the prompt. */
-const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
-const LIFE_SIZE = 20;
-const LIFE_GAP = 8;
+  // Outer bezel fill
+  ctx.fillStyle = PALETTE.bezelBg;
+  ctx.fillRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height);
 
-function cachedLabel(prefix) {
-  let value = -1;
-  let text = '';
-  return function label(next) {
-    if (next !== value) {
-      value = next;
-      text = prefix + next;
-    }
-    return text;
-  };
+  // Radial slate foundry playfield
+  const grad = ctx.createRadialGradient(ARENA.cx, ARENA.cy, 40, ARENA.cx, ARENA.cy, 720);
+  grad.addColorStop(0, isOverdrive ? '#1e253b' : PALETTE.floorInner);
+  grad.addColorStop(1, PALETTE.floorOuter);
+  ctx.fillStyle = grad;
+  ctx.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+
+  // Architectural foundry tile grid (subtle, low contrast so hazards dominate)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+  ctx.clip();
+
+  ctx.strokeStyle = PALETTE.floorGrid;
+  ctx.lineWidth = 1;
+  const step = 64;
+  ctx.beginPath();
+  for (let x = ARENA.left; x <= ARENA.right; x += step) {
+    ctx.moveTo(x, ARENA.top);
+    ctx.lineTo(x, ARENA.bottom);
+  }
+  for (let y = ARENA.top; y <= ARENA.bottom; y += step) {
+    ctx.moveTo(ARENA.left, y);
+    ctx.lineTo(ARENA.right, y);
+  }
+  ctx.stroke();
+
+  // Concentric brass astrolabe range rings centered in the arena
+  ctx.strokeStyle = isOverdrive ? 'rgba(255, 216, 89, 0.22)' : PALETTE.floorRing;
+  ctx.lineWidth = 1.5;
+  for (const r of [110, 230, 360]) {
+    ctx.beginPath();
+    ctx.arc(ARENA.cx, ARENA.cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Diagonal foundry meridian hairlines & corner octagonal grates
+  ctx.beginPath();
+  ctx.moveTo(ARENA.cx - 420, ARENA.cy);
+  ctx.lineTo(ARENA.cx + 420, ARENA.cy);
+  ctx.moveTo(ARENA.cx, ARENA.cy - 260);
+  ctx.lineTo(ARENA.cx, ARENA.cy + 260);
+  ctx.strokeStyle = 'rgba(214, 180, 110, 0.09)';
+  ctx.stroke();
+
+  const grates = [
+    [ARENA.left + 145, ARENA.top + 115],
+    [ARENA.right - 145, ARENA.top + 115],
+    [ARENA.left + 145, ARENA.bottom - 115],
+    [ARENA.right - 145, ARENA.bottom - 115],
+  ];
+  ctx.strokeStyle = 'rgba(214, 180, 110, 0.09)';
+  ctx.lineWidth = 1.4;
+  for (const [gx, gy] of grates) {
+    ctx.beginPath();
+    ctx.arc(gx, gy, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Crisp golden inner glow border during Solar Overdrive (keeps midnight floor contrast razor-sharp!)
+  if (isOverdrive) {
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(255, 216, 89, 0.22)';
+    ctx.strokeRect(ARENA.left + 5, ARENA.top + 5, ARENA.width - 10, ARENA.height - 10);
+  }
+
+  ctx.restore();
+
+  // Burnished brass arena frame & corner rivets
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isOverdrive ? PALETTE.dashOverdrive : PALETTE.brass;
+  ctx.strokeRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+
+  const rivets = [
+    [ARENA.left + 10, ARENA.top + 10],
+    [ARENA.right - 10, ARENA.top + 10],
+    [ARENA.left + 10, ARENA.bottom - 10],
+    [ARENA.right - 10, ARENA.bottom - 10],
+  ];
+  for (const [rx, ry] of rivets) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.brassBright;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.stroke();
+  }
 }
 
-export function createRenderer(canvas) {
-  const context = canvas.getContext('2d');
-  const view = { scale: 1, x: 0, y: 0 };
-  const scoreLabel = cachedLabel('Score ');
-  const levelLabel = cachedLabel('Level ');
-  const finalLabel = cachedLabel('Score ');
-  const bestLabel = cachedLabel('Best ');
+function drawEffectsLayer(ctx, fx) {
+  // 1. Snap-Dash electric ribbons with ghost chevron afterimages & jagged lightning arc
+  for (let i = 0; i < fx.ribbons.length; i += 1) {
+    const r = fx.ribbons[i];
+    const t = r.life / r.maxLife;
+    const isGold = r.color === PALETTE.dashOverdrive;
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    // Outer luminous speed-blade wake
+    ctx.beginPath();
+    ctx.moveTo(r.x1, r.y1);
+    ctx.lineTo(r.x2, r.y2);
+    ctx.lineWidth = 34 * t;
+    ctx.strokeStyle = isGold
+      ? `rgba(255, 216, 89, ${0.26 * t})`
+      : `rgba(50, 239, 227, ${0.28 * t})`;
+    ctx.stroke();
+
+    // Inner bright slash ribbon
+    ctx.beginPath();
+    ctx.moveTo(r.x1, r.y1);
+    ctx.lineTo(r.x2, r.y2);
+    ctx.lineWidth = 14 * t;
+    ctx.strokeStyle = isGold
+      ? `rgba(255, 216, 89, ${0.65 * t})`
+      : `rgba(66, 255, 242, ${0.68 * t})`;
+    ctx.stroke();
+
+    // White-hot electric core zigzag
+    const dx = r.x2 - r.x1;
+    const dy = r.y2 - r.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const px = -dy / len;
+    const py = dx / len;
+    ctx.beginPath();
+    ctx.moveTo(r.x1, r.y1);
+    for (let s = 1; s <= 5; s += 1) {
+      const f = s / 6;
+      const offset = (s % 2 === 0 ? 1 : -1) * 9 * t;
+      ctx.lineTo(r.x1 + dx * f + px * offset, r.y1 + dy * f + py * offset);
+    }
+    ctx.lineTo(r.x2, r.y2);
+    ctx.lineWidth = 3.8 * t + 1;
+    ctx.strokeStyle = `rgba(255, 253, 244, ${0.98 * t})`;
+    ctx.stroke();
+
+    // Three kinetic striker silhouette afterimages along the dash path
+    const angle = r.angle ?? Math.atan2(dy, dx);
+    for (const frac of [0.18, 0.48, 0.76]) {
+      ctx.save();
+      ctx.translate(r.x1 + dx * frac, r.y1 + dy * frac);
+      ctx.rotate(angle);
+      ctx.scale(1.22, 0.88);
+      ctx.globalAlpha = t * (0.24 + frac * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(-4, -17);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-7, 0);
+      ctx.lineTo(-14, 10);
+      ctx.lineTo(-4, 17);
+      ctx.closePath();
+      ctx.fillStyle = isGold ? PALETTE.dashOverdrive : PALETTE.dashArc;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = PALETTE.ivory;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // 2. Graze lightning tethers
+  for (let i = 0; i < fx.grazeArcs.length; i += 1) {
+    const g = fx.grazeArcs[i];
+    const t = g.life / g.maxLife;
+    const mx = (g.x1 + g.x2) * 0.5 + (g.y2 - g.y1) * 0.14;
+    const my = (g.y1 + g.y2) * 0.5 - (g.x2 - g.x1) * 0.14;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(g.x1, g.y1);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(g.x2, g.y2);
+    ctx.lineWidth = 3 * t + 1;
+    ctx.strokeStyle = `rgba(255, 217, 90, ${t})`;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Expanding shock rings
+  for (let i = 0; i < fx.rings.length; i += 1) {
+    const ring = fx.rings[i];
+    const progress = 1 - ring.life / ring.maxLife;
+    const radius = ring.startRadius + (ring.endRadius - ring.startRadius) * progress;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress);
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, radius, 0, Math.PI * 2);
+    ctx.lineWidth = ring.width * (1 - progress * 0.6);
+    ctx.strokeStyle = ring.color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. Crisp geometric particles (dark + bright contrast mix)
+  for (let i = 0; i < fx.particles.length; i += 1) {
+    const p = fx.particles[i];
+    const t = Math.max(0, p.life / p.maxLife);
+    ctx.save();
+    ctx.globalAlpha = t;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.fillStyle = p.color;
+    if (p.shape === 'diamond') {
+      const s = p.size * (0.4 + t * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.75, 0);
+      ctx.lineTo(0, s);
+      ctx.lineTo(-s * 0.75, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillRect(-p.size * 1.1, -p.size * 0.35, p.size * 2.2, p.size * 0.7);
+    }
+    ctx.restore();
+  }
+
+  // 5. Crisp Sakurai Hit-Marks (cross slash + bright core)
+  for (let i = 0; i < fx.hitMarks.length; i += 1) {
+    const h = fx.hitMarks[i];
+    const t = Math.max(0, h.life / h.maxLife);
+    const len = (20 + (1 - t) * 14) * h.scale;
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.angle);
+    ctx.globalAlpha = t;
+    ctx.lineWidth = 4.5 * t;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.beginPath();
+    ctx.moveTo(-len, 0);
+    ctx.lineTo(len, 0);
+    ctx.moveTo(0, -len * 0.55);
+    ctx.lineTo(0, len * 0.55);
+    ctx.stroke();
+
+    ctx.lineWidth = 2.5 * t;
+    ctx.strokeStyle = h.color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 6. Floating Risk-Reward Score Popups
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < fx.popups.length; i += 1) {
+    const pop = fx.popups[i];
+    const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.8);
+    ctx.globalAlpha = alpha;
+    ctx.font = `900 ${pop.size}px 'Trebuchet MS', system-ui, sans-serif`;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.strokeText(pop.text, pop.x, pop.y);
+    ctx.fillStyle = pop.color;
+    ctx.fillText(pop.text, pop.x, pop.y);
+  }
+  ctx.restore();
+}
+
+export function createArcadeRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
 
   function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(window.innerWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
-    canvas.width = width;
-    canvas.height = height;
-    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
-    view.x = (width - FIELD.width * view.scale) / 2;
-    view.y = (height - FIELD.height * view.scale) / 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width || CANVAS_SIZE.width));
+    const cssH = Math.max(1, Math.round(rect.height || CANVAS_SIZE.height));
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    return { cssW, cssH, dpr };
   }
 
-  const fonts = new Map();
-  function text(value, x, y, size, color, align) {
-    if (!fonts.has(size)) fonts.set(size, `${size}px ${FONT}`);
-    context.font = fonts.get(size);
-    context.fillStyle = color;
-    context.textAlign = align;
-    context.fillText(value, x, y);
-  }
+  function renderFrame(world) {
+    const { cssW, cssH, dpr } = resize();
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = PALETTE.bezelBg;
+    ctx.fillRect(0, 0, cssW, cssH);
 
-  function drawField(state) {
-    context.fillStyle = PALETTE.sky;
-    context.fillRect(0, 0, FIELD.width, FIELD.height);
-    context.fillStyle = PALETTE.ground;
-    context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
+    // Aspect-preserving letterbox transform to logical 1280x720
+    const scale = Math.min(cssW / CANVAS_SIZE.width, cssH / CANVAS_SIZE.height);
+    const offsetX = (cssW - CANVAS_SIZE.width * scale) * 0.5;
+    const offsetY = (cssH - CANVAS_SIZE.height * scale) * 0.5;
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
 
-    const items = state.items;
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      if (item.kind === KIND_COIN) {
-        context.fillStyle = PALETTE.coin;
-        context.beginPath();
-        context.arc(item.x + item.width / 2, item.y + item.height / 2, item.width / 2, 0, Math.PI * 2);
-        context.fill();
-      } else {
-        context.fillStyle = PALETTE.block;
-        context.fillRect(item.x, item.y, item.width, item.height);
+    // Arena background + subtle camera shake inside playfield
+    drawArenaFloor(ctx, world);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ARENA.left + 1, ARENA.top + 1, ARENA.width - 2, ARENA.height - 2);
+    ctx.clip();
+    ctx.translate(world.fx.shakeX, world.fx.shakeY);
+
+    // 1. Telegraphs & beam/ring hazards (beneath actors for clear depth)
+    for (let i = 0; i < world.hazards.length; i += 1) {
+      drawTelegraphZone(ctx, world.hazards[i]);
+    }
+
+    // 2. Collectible gold score shards
+    for (let i = 0; i < world.shards.length; i += 1) {
+      drawScoreShard(ctx, world.shards[i], world.time);
+    }
+
+    // 3. Player bullets
+    for (let i = 0; i < world.playerBullets.length; i += 1) {
+      drawPlayerBullet(ctx, world.playerBullets[i]);
+    }
+
+    // 4. Enemies & Bosses
+    for (let i = 0; i < world.enemies.length; i += 1) {
+      const e = world.enemies[i];
+      if (e.isBoss) drawBossSprite(ctx, e, world.time);
+      else drawEnemySprite(ctx, e, world.time);
+    }
+
+    // 5. Player craft with nearest-threat indicator
+    let nearestThreat = null;
+    let nearestDistSq = Infinity;
+    for (let i = 0; i < world.enemyBullets.length; i += 1) {
+      const b = world.enemyBullets[i];
+      const dSq = (b.x - world.player.x) ** 2 + (b.y - world.player.y) ** 2;
+      if (dSq < nearestDistSq) {
+        nearestDistSq = dSq;
+        nearestThreat = b;
       }
     }
-
-    const player = state.player;
-    // Blink while invulnerable after a hit: hidden on every other tenth of a second.
-    if (player.invulnerable === 0 || Math.floor(player.invulnerable * 10) % 2 === 1) {
-      context.fillStyle = PALETTE.player;
-      context.fillRect(player.x, player.y, player.width, player.height);
+    if (!nearestThreat) {
+      for (let i = 0; i < world.enemies.length; i += 1) {
+        const e = world.enemies[i];
+        const dSq = (e.x - world.player.x) ** 2 + (e.y - world.player.y) ** 2;
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearestThreat = e;
+        }
+      }
     }
+    drawPlayerCraft(ctx, world.player, world.scoring, world.time, nearestThreat);
+
+    // 6. Enemy projectiles (drawn above enemies so incoming threats are NEVER hidden!)
+    for (let i = 0; i < world.enemyBullets.length; i += 1) {
+      drawHazardProjectile(ctx, world.enemyBullets[i]);
+    }
+
+    // 7. Visual effects, hit-marks, ribbons, popups
+    drawEffectsLayer(ctx, world.fx);
+
+    // 8. Non-fatal death/hit callout reticle during live play
+    if (world.screen === 'play') {
+      drawDeathReticle(ctx, world.deathAudit, world.time);
+    }
+
+    // Subtle impact flash inside arena (capped low during gameover so frozen battlefield stays crisp)
+    const flashA = world.screen === 'gameover' ? Math.min(0.08, world.fx.flashAlpha) : world.fx.flashAlpha;
+    if (flashA > 0.01) {
+      ctx.fillStyle = world.fx.flashColor;
+      ctx.globalAlpha = flashA;
+      ctx.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+
+    // Always-visible top HUD & bottom bezel strip
+    drawArcadeHud(ctx, world);
+
+    // Screen overlays
+    if (world.screen === 'title') {
+      drawTitleOverlay(ctx, world);
+    } else if (world.screen === 'paused') {
+      drawPausedOverlay(ctx);
+    } else if (world.screen === 'gameover') {
+      drawGameOverOverlay(ctx, world);
+    }
+
+    ctx.restore();
   }
 
-  function drawHud(state) {
-    context.textBaseline = 'top';
-    text(scoreLabel(state.score), 24, 20, 28, PALETTE.text, 'left');
-    text(levelLabel(state.level), FIELD.width / 2, 20, 28, PALETTE.text, 'center');
-    const firstLife = FIELD.width - 24 - LIVES * (LIFE_SIZE + LIFE_GAP) + LIFE_GAP;
-    text('Lives', firstLife - 12, 20, 28, PALETTE.text, 'right');
-    for (let life = 0; life < LIVES; life += 1) {
-      context.fillStyle = life < state.lives ? PALETTE.player : PALETTE.ground;
-      context.fillRect(firstLife + life * (LIFE_SIZE + LIFE_GAP), 24, LIFE_SIZE, LIFE_SIZE);
-    }
-  }
-
-  function drawPanel(title, lines, prompt) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
-    const y = (FIELD.height - height) / 2;
-    context.fillStyle = PALETTE.panel;
-    context.fillRect(x, y, PANEL.width, height);
-    context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 78, 48, PALETTE.text, 'center');
-    for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, PALETTE.muted, 'center');
-    }
-    text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.coin, 'center');
-  }
-
-  const TITLE_LINES = ['Dodge the red blocks. Catch the gold coins.', 'Move with ← → or A D.  Pause with P.', ''];
-  const PAUSED_LINES = ['The blocks will wait for you.'];
-  const OVER_LINES = ['', ''];
-
-  /** Paint one frame: the field, then the HUD or a panel for the screen the game is on. */
-  function draw(state, screen, best) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = PALETTE.backdrop;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    drawField(state);
-    if (screen === SCREEN_TITLE) {
-      TITLE_LINES[2] = bestLabel(best);
-      drawPanel('Block Dodger', TITLE_LINES, 'Press Space or click to start');
-      return;
-    }
-    drawHud(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
-    else if (screen === SCREEN_OVER) {
-      OVER_LINES[0] = finalLabel(state.score);
-      OVER_LINES[1] = bestLabel(best);
-      drawPanel('Game over', OVER_LINES, 'Press Space or click to play again');
-    }
-  }
-
-  resize();
-  window.addEventListener('resize', resize);
-  return { draw };
+  return {
+    renderFrame,
+    resize,
+  };
 }
