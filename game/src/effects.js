@@ -124,26 +124,35 @@ export function spawnShatterBurst(fx, x, y, color, rng, count = 20, big = false)
 }
 
 export function spawnScorePopup(fx, x, y, text, color = PALETTE.shardGold, size = 18) {
-  const halfEst = Math.min(180, Math.max(70, text.length * size * 0.34));
+  const halfEst = Math.min(185, Math.max(76, text.length * size * 0.35));
   const px = Math.max(ARENA.left + halfEst, Math.min(ARENA.right - halfEst, x));
-  let py = Math.max(ARENA.top + 34, Math.min(ARENA.bottom - 24, y));
-  for (let i = 0; i < fx.popups.length; i += 1) {
-    const other = fx.popups[i];
-    if (Math.abs(other.x - px) < 130 && Math.abs(other.y - py) < 26) {
-      py -= 26;
+  const minY = ARENA.top + 74;
+  let py = Math.max(minY, Math.min(ARENA.bottom - 26, y));
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    let collided = false;
+    for (let i = 0; i < fx.popups.length; i += 1) {
+      const other = fx.popups[i];
+      if (Math.abs(other.x - px) < 165 && Math.abs(other.y - py) < 28) {
+        py = py - 28 >= minY ? py - 28 : py + 28;
+        collided = true;
+        break;
+      }
     }
+    if (!collided) break;
   }
+
   fx.popups.push({
     x: px,
-    y: py,
+    y: Math.max(minY, Math.min(ARENA.bottom - 26, py)),
     text,
     color,
     size,
-    vy: -48,
-    life: 0.95,
-    maxLife: 0.95,
+    vy: -42,
+    life: 0.92,
+    maxLife: 0.92,
   });
-  if (fx.popups.length > 20) {
+  if (fx.popups.length > 18) {
     fx.popups.shift();
   }
 }
@@ -210,7 +219,7 @@ export function stepEffects(fx, dt, rng) {
       fx.popups.splice(i, 1);
       continue;
     }
-    pop.y += pop.vy * dt;
+    pop.y = Math.max(ARENA.top + 68, pop.y + pop.vy * dt);
     pop.vy *= 0.94;
   }
 }

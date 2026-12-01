@@ -19,23 +19,31 @@ import {
 
 function drawArenaFloor(ctx, world) {
   const isOverdrive = world.scoring.overdriveTimer > 0;
+  const hasBoss = world.enemies.some((e) => e.isBoss);
 
   // Outer bezel fill
   ctx.fillStyle = PALETTE.bezelBg;
   ctx.fillRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height);
 
-  // Radial slate foundry playfield
-  const grad = ctx.createRadialGradient(ARENA.cx, ARENA.cy, 40, ARENA.cx, ARENA.cy, 720);
-  grad.addColorStop(0, isOverdrive ? '#1e253b' : PALETTE.floorInner);
+  // Radial hammered-slate foundry playfield with subtle wave-responsive mood glow
+  const grad = ctx.createRadialGradient(ARENA.cx, ARENA.cy, 36, ARENA.cx, ARENA.cy, 720);
+  grad.addColorStop(0, hasBoss ? '#221833' : isOverdrive ? '#1c2640' : '#182848');
+  grad.addColorStop(0.55, hasBoss ? '#121326' : '#0f182e');
   grad.addColorStop(1, PALETTE.floorOuter);
   ctx.fillStyle = grad;
   ctx.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
 
-  // Architectural foundry tile grid (subtle, low contrast so hazards dominate)
+  // Architectural foundry tile grid & engraved brass astrolabe floor inlay
   ctx.save();
   ctx.beginPath();
   ctx.rect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
   ctx.clip();
+
+  // Subtle recessed metallic panel bands
+  ctx.fillStyle = 'rgba(255, 253, 244, 0.018)';
+  for (let x = ARENA.left; x < ARENA.right; x += 128) {
+    ctx.fillRect(x, ARENA.top, 64, ARENA.height);
+  }
 
   ctx.strokeStyle = PALETTE.floorGrid;
   ctx.lineWidth = 1;
@@ -51,22 +59,60 @@ function drawArenaFloor(ctx, world) {
   }
   ctx.stroke();
 
-  // Concentric brass astrolabe range rings centered in the arena
-  ctx.strokeStyle = isOverdrive ? 'rgba(255, 216, 89, 0.22)' : PALETTE.floorRing;
-  ctx.lineWidth = 1.5;
-  for (const r of [110, 230, 360]) {
+  // Concentric engraved brass astrolabe rings with 15-degree compass ticks
+  const ringAccent = isOverdrive
+    ? 'rgba(255, 216, 89, 0.24)'
+    : hasBoss
+      ? 'rgba(255, 92, 118, 0.20)'
+      : PALETTE.floorRing;
+  ctx.strokeStyle = ringAccent;
+  ctx.lineWidth = 1.6;
+  for (const r of [110, 230, 355]) {
     ctx.beginPath();
     ctx.arc(ARENA.cx, ARENA.cy, r, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Diagonal foundry meridian hairlines & corner octagonal grates
+  // Slowly rotating astrolabe vernier ticks around the 230px ring
+  ctx.save();
+  ctx.translate(ARENA.cx, ARENA.cy);
+  ctx.rotate(world.time * 0.08);
+  ctx.strokeStyle = ringAccent;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(ARENA.cx - 420, ARENA.cy);
-  ctx.lineTo(ARENA.cx + 420, ARENA.cy);
-  ctx.moveTo(ARENA.cx, ARENA.cy - 260);
-  ctx.lineTo(ARENA.cx, ARENA.cy + 260);
-  ctx.strokeStyle = 'rgba(214, 180, 110, 0.09)';
+  for (let i = 0; i < 24; i += 1) {
+    const a = (Math.PI * 2 * i) / 24;
+    const inner = i % 3 === 0 ? 216 : 223;
+    const outer = 236;
+    ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+  }
+  ctx.stroke();
+
+  // Cardinal brass diamond markers on the outer astrolabe ring
+  ctx.fillStyle = ringAccent;
+  for (let i = 0; i < 4; i += 1) {
+    const a = (Math.PI * 0.5) * i;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(355, -6);
+    ctx.lineTo(364, 0);
+    ctx.lineTo(355, 6);
+    ctx.lineTo(346, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Diagonal foundry meridian hairlines & 4 recessed furnace grates with subtle ambient glow
+  ctx.beginPath();
+  ctx.moveTo(ARENA.cx - 460, ARENA.cy);
+  ctx.lineTo(ARENA.cx + 460, ARENA.cy);
+  ctx.moveTo(ARENA.cx, ARENA.cy - 270);
+  ctx.lineTo(ARENA.cx, ARENA.cy + 270);
+  ctx.strokeStyle = 'rgba(214, 180, 110, 0.10)';
   ctx.stroke();
 
   const grates = [
@@ -75,9 +121,20 @@ function drawArenaFloor(ctx, world) {
     [ARENA.left + 145, ARENA.bottom - 115],
     [ARENA.right - 145, ARENA.bottom - 115],
   ];
-  ctx.strokeStyle = 'rgba(214, 180, 110, 0.09)';
-  ctx.lineWidth = 1.4;
   for (const [gx, gy] of grates) {
+    const ventGrad = ctx.createRadialGradient(gx, gy, 4, gx, gy, 58);
+    ventGrad.addColorStop(
+      0,
+      hasBoss ? 'rgba(255, 64, 96, 0.16)' : isOverdrive ? 'rgba(255, 214, 88, 0.16)' : 'rgba(50, 239, 227, 0.11)',
+    );
+    ventGrad.addColorStop(1, 'rgba(9, 15, 30, 0)');
+    ctx.fillStyle = ventGrad;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 58, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(214, 180, 110, 0.13)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(gx, gy, 44, 0, Math.PI * 2);
     ctx.stroke();
@@ -86,25 +143,42 @@ function drawArenaFloor(ctx, world) {
     ctx.stroke();
   }
 
-  // Crisp golden inner glow border during Solar Overdrive (keeps midnight floor contrast razor-sharp!)
-  if (isOverdrive) {
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = 'rgba(255, 216, 89, 0.22)';
-    ctx.strokeRect(ARENA.left + 5, ARENA.top + 5, ARENA.width - 10, ARENA.height - 10);
+  // Crisp inner perimeter glow during Solar Overdrive or Boss encounter
+  if (isOverdrive || hasBoss) {
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = isOverdrive ? 'rgba(255, 216, 89, 0.24)' : 'rgba(255, 54, 88, 0.16)';
+    ctx.strokeRect(ARENA.left + 4, ARENA.top + 4, ARENA.width - 8, ARENA.height - 8);
   }
 
   ctx.restore();
 
-  // Burnished brass arena frame & corner rivets
+  // Burnished brass arena frame & machined corner gusset brackets
   ctx.lineWidth = 3;
   ctx.strokeStyle = isOverdrive ? PALETTE.dashOverdrive : PALETTE.brass;
   ctx.strokeRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
 
+  const cornerLen = 28;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = PALETTE.brassBright;
+  const corners = [
+    [ARENA.left, ARENA.top, 1, 1],
+    [ARENA.right, ARENA.top, -1, 1],
+    [ARENA.left, ARENA.bottom, 1, -1],
+    [ARENA.right, ARENA.bottom, -1, -1],
+  ];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * cornerLen, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + sy * cornerLen);
+    ctx.stroke();
+  }
+
   const rivets = [
-    [ARENA.left + 10, ARENA.top + 10],
-    [ARENA.right - 10, ARENA.top + 10],
-    [ARENA.left + 10, ARENA.bottom - 10],
-    [ARENA.right - 10, ARENA.bottom - 10],
+    [ARENA.left + 12, ARENA.top + 12],
+    [ARENA.right - 12, ARENA.top + 12],
+    [ARENA.left + 12, ARENA.bottom - 12],
+    [ARENA.right - 12, ARENA.bottom - 12],
   ];
   for (const [rx, ry] of rivets) {
     ctx.beginPath();
