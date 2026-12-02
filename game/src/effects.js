@@ -124,35 +124,55 @@ export function spawnShatterBurst(fx, x, y, color, rng, count = 20, big = false)
 }
 
 export function spawnScorePopup(fx, x, y, text, color = PALETTE.shardGold, size = 18) {
-  const halfEst = Math.min(185, Math.max(76, text.length * size * 0.35));
-  const px = Math.max(ARENA.left + halfEst, Math.min(ARENA.right - halfEst, x));
-  const minY = ARENA.top + 74;
-  let py = Math.max(minY, Math.min(ARENA.bottom - 26, y));
+  const halfW = Math.min(190, Math.max(64, text.length * size * 0.34));
+  const px = Math.max(ARENA.left + halfW + 10, Math.min(ARENA.right - halfW - 10, x));
+  const minY = ARENA.top + 82;
+  const maxY = ARENA.bottom - 30;
+  const baseY = Math.max(minY, Math.min(maxY, y));
 
-  for (let pass = 0; pass < 6; pass += 1) {
-    let collided = false;
+  // Deduplicate rapid identical short callouts (e.g. SNAP RESET!) so arena stays uncluttered
+  for (let i = fx.popups.length - 1; i >= 0; i -= 1) {
+    const other = fx.popups[i];
+    if (other.text === text && Math.abs(other.x - px) < 520 && Math.abs(other.y - baseY) < 220) {
+      other.life = other.maxLife;
+      return;
+    }
+  }
+
+  // Systematic vertical slot search (no oscillation) so stacked popups NEVER overlap
+  const rowStep = 34;
+  const offsets = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
+  let chosenY = baseY;
+  for (let k = 0; k < offsets.length; k += 1) {
+    const candY = baseY + offsets[k] * rowStep;
+    if (candY < minY || candY > maxY) continue;
+    let collides = false;
     for (let i = 0; i < fx.popups.length; i += 1) {
       const other = fx.popups[i];
-      if (Math.abs(other.x - px) < 165 && Math.abs(other.y - py) < 28) {
-        py = py - 28 >= minY ? py - 28 : py + 28;
-        collided = true;
+      const horizGap = (other.halfW || 90) + halfW + 14;
+      if (Math.abs(other.x - px) < horizGap && Math.abs(other.y - candY) < 30) {
+        collides = true;
         break;
       }
     }
-    if (!collided) break;
+    if (!collides) {
+      chosenY = candY;
+      break;
+    }
   }
 
   fx.popups.push({
     x: px,
-    y: Math.max(minY, Math.min(ARENA.bottom - 26, py)),
+    y: chosenY,
+    halfW,
     text,
     color,
     size,
-    vy: -42,
-    life: 0.92,
-    maxLife: 0.92,
+    vy: -36,
+    life: 0.85,
+    maxLife: 0.85,
   });
-  if (fx.popups.length > 18) {
+  if (fx.popups.length > 6) {
     fx.popups.shift();
   }
 }
@@ -212,6 +232,8 @@ export function stepEffects(fx, dt, rng) {
     p.angle += p.spin * dt;
   }
 
+  const minPopupY = ARENA.top + 82;
+  const maxPopupY = ARENA.bottom - 28;
   for (let i = fx.popups.length - 1; i >= 0; i -= 1) {
     const pop = fx.popups[i];
     pop.life -= dt;
@@ -219,7 +241,31 @@ export function stepEffects(fx, dt, rng) {
       fx.popups.splice(i, 1);
       continue;
     }
-    pop.y = Math.max(ARENA.top + 68, pop.y + pop.vy * dt);
-    pop.vy *= 0.94;
+    pop.y = Math.max(minPopupY, pop.y + pop.vy * dt);
+    pop.vy *= 0.93;
+  }
+
+  // Keep rising popups cleanly separated so they never pile up at the top edge
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (let i = 0; i < fx.popups.length; i += 1) {
+      const a = fx.popups[i];
+      for (let j = i + 1; j < fx.popups.length; j += 1) {
+        const b = fx.popups[j];
+        const horizGap = (a.halfW || 90) + (b.halfW || 90) + 12;
+        if (Math.abs(a.x - b.x) < horizGap) {
+          const dy = b.y - a.y;
+          if (Math.abs(dy) < 30) {
+            const push = (30 - Math.abs(dy)) * 0.55;
+            if (dy >= 0) {
+              a.y = Math.max(minPopupY, a.y - push * 0.3);
+              b.y = Math.min(maxPopupY, Math.max(a.y + 30, b.y + push));
+            } else {
+              b.y = Math.max(minPopupY, b.y - push * 0.3);
+              a.y = Math.min(maxPopupY, Math.max(b.y + 30, a.y + push));
+            }
+          }
+        }
+      }
+    }
   }
 }

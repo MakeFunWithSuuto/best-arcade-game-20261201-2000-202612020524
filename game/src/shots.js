@@ -209,10 +209,14 @@ export function stageArcadeShot(shotName, world, seed = 202612) {
 
     if (
       i > 220 &&
-      world.enemies.length >= 5 &&
-      world.enemyBullets.length >= 10 &&
+      world.enemies.length >= 6 &&
+      world.enemyBullets.length >= 12 &&
+      world.player.x > ARENA.left + 180 &&
+      world.player.x < ARENA.right - 180 &&
+      world.player.y > ARENA.top + 120 &&
+      world.player.y < ARENA.bottom - 140 &&
       world.fx.ribbons.length > 0 &&
-      world.fx.ribbons[world.fx.ribbons.length - 1].life > 0.24 &&
+      world.fx.ribbons[world.fx.ribbons.length - 1].life > 0.22 &&
       world.fx.particles.length >= 14 &&
       world.fx.rings.length >= 2 &&
       world.scoring.snapKills >= 2

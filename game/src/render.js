@@ -461,13 +461,18 @@ export function createArcadeRenderer(canvas) {
       drawDeathReticle(ctx, world.deathAudit, world.time);
     }
 
-    // Subtle impact flash inside arena (capped low during gameover so frozen battlefield stays crisp)
-    const flashA = world.screen === 'gameover' ? Math.min(0.08, world.fx.flashAlpha) : world.fx.flashAlpha;
+    // Crisp radial edge-pulse impact flash (never washes out the deep enameled playfield center!)
+    const flashA = world.screen === 'gameover' ? Math.min(0.06, world.fx.flashAlpha) : Math.min(0.24, world.fx.flashAlpha);
     if (flashA > 0.01) {
-      ctx.fillStyle = world.fx.flashColor;
-      ctx.globalAlpha = flashA;
+      const edgeGrad = ctx.createRadialGradient(ARENA.cx, ARENA.cy, 220, ARENA.cx, ARENA.cy, 680);
+      edgeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      edgeGrad.addColorStop(0.68, 'rgba(0, 0, 0, 0)');
+      edgeGrad.addColorStop(1, world.fx.flashColor);
+      ctx.save();
+      ctx.globalAlpha = flashA * 0.55;
+      ctx.fillStyle = edgeGrad;
       ctx.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     ctx.restore();

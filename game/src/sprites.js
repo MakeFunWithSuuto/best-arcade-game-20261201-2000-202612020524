@@ -187,6 +187,12 @@ export function drawEnemySprite(ctx, enemy, time) {
   ctx.save();
   ctx.translate(enemy.x + shakeX, enemy.y + shakeY);
 
+  // Subtle dark contact shadow for crisp figure-ground pop on the foundry floor
+  ctx.beginPath();
+  ctx.arc(0, 6, enemy.radius * 0.92, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(4, 7, 14, 0.44)';
+  ctx.fill();
+
   const flash = enemy.hitFlash > 0.2;
   const fillMain = flash ? PALETTE.ivory : enemy.color;
 
@@ -356,19 +362,37 @@ export function drawBossSprite(ctx, boss, time) {
   const flash = boss.hitFlash > 0.25;
   const isSovereign = boss.kind === 'sovereign';
 
-  // Outer counter-rotating brass astrolabe ring
+  // Radiant furnace aura behind boss hull for unmistakable boss presence
+  const aura = ctx.createRadialGradient(0, 0, boss.radius * 0.4, 0, 0, boss.radius + 42);
+  aura.addColorStop(0, isSovereign ? 'rgba(255, 184, 56, 0.30)' : 'rgba(255, 54, 88, 0.28)');
+  aura.addColorStop(1, 'rgba(9, 15, 30, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, boss.radius + 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer counter-rotating brass astrolabe ring with vernier degree ticks
   ctx.save();
   ctx.rotate(-boss.spinAngle * 0.65);
   ctx.beginPath();
-  ctx.arc(0, 0, boss.radius + 16, 0, Math.PI * 2);
+  ctx.arc(0, 0, boss.radius + 18, 0, Math.PI * 2);
   ctx.lineWidth = 4;
   ctx.setLineDash([18, 12]);
   ctx.strokeStyle = isSovereign ? PALETTE.hazardAmber : PALETTE.brassBright;
   ctx.stroke();
   ctx.setLineDash([]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(245, 217, 142, 0.55)';
+  ctx.beginPath();
+  for (let i = 0; i < 12; i += 1) {
+    const a = (Math.PI * 2 * i) / 12;
+    ctx.moveTo(Math.cos(a) * (boss.radius + 11), Math.sin(a) * (boss.radius + 11));
+    ctx.lineTo(Math.cos(a) * (boss.radius + 23), Math.sin(a) * (boss.radius + 23));
+  }
+  ctx.stroke();
   ctx.restore();
 
-  // Articulated emitter prongs
+  // Articulated emitter prongs with molten tips
   ctx.save();
   ctx.rotate(boss.spinAngle);
   const prongs = isSovereign ? 6 : 4;
@@ -377,8 +401,8 @@ export function drawBossSprite(ctx, boss, time) {
     ctx.rotate((Math.PI * 2 * i) / prongs);
     ctx.beginPath();
     ctx.moveTo(boss.radius - 10, -10);
-    ctx.lineTo(boss.radius + 14, -5);
-    ctx.lineTo(boss.radius + 14, 5);
+    ctx.lineTo(boss.radius + 15, -5);
+    ctx.lineTo(boss.radius + 15, 5);
     ctx.lineTo(boss.radius - 10, 10);
     ctx.closePath();
     ctx.fillStyle = flash ? PALETTE.ivory : PALETTE.brass;
@@ -386,6 +410,11 @@ export function drawBossSprite(ctx, boss, time) {
     ctx.lineWidth = 3;
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(boss.radius + 12, 0, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = isSovereign ? PALETTE.ivory : PALETTE.hazardAmber;
+    ctx.fill();
     ctx.restore();
   }
   ctx.restore();
@@ -430,7 +459,14 @@ export function drawHazardProjectile(ctx, bullet) {
   ctx.translate(bullet.x, bullet.y);
   const r = bullet.radius;
 
-  // High-contrast dark ink rim keeps bullets unmistakable against any floor or spark
+  // Luminous outer halo + crisp dark ink rim keeps bullets unmistakable against any floor
+  ctx.beginPath();
+  ctx.arc(0, 0, r + 5.2, 0, Math.PI * 2);
+  ctx.fillStyle = bullet.color;
+  ctx.globalAlpha = 0.22;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
   if (bullet.shape === 'diamond') {
     const a = Math.atan2(bullet.vy, bullet.vx);
     ctx.rotate(a);
