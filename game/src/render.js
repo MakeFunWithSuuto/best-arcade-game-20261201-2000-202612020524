@@ -345,13 +345,14 @@ function drawEffectsLayer(ctx, fx) {
     ctx.restore();
   }
 
-  // 6. Floating Risk-Reward Score Popups
+  // 6. Floating Risk-Reward Score Popups (subtle opacity on secondary tags so bullets & player stay clear)
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let i = 0; i < fx.popups.length; i += 1) {
     const pop = fx.popups[i];
-    const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.8);
+    const baseAlpha = pop.secondary ? 0.84 : 0.96;
+    const alpha = Math.min(baseAlpha, (pop.life / pop.maxLife) * 1.8 * baseAlpha);
     ctx.globalAlpha = alpha;
     ctx.font = `900 ${pop.size}px 'Trebuchet MS', system-ui, sans-serif`;
     ctx.lineWidth = 4;

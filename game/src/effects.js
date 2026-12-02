@@ -124,24 +124,29 @@ export function spawnShatterBurst(fx, x, y, color, rng, count = 20, big = false)
 }
 
 export function spawnScorePopup(fx, x, y, text, color = PALETTE.shardGold, size = 18) {
-  const halfW = Math.min(190, Math.max(64, text.length * size * 0.34));
-  const px = Math.max(ARENA.left + halfW + 10, Math.min(ARENA.right - halfW - 10, x));
-  const minY = ARENA.top + 82;
-  const maxY = ARENA.bottom - 30;
-  const baseY = Math.max(minY, Math.min(maxY, y));
+  const isSecondary = /^(GRAZE|CANCEL|SNAP RESET)/i.test(text);
+  const drawSize = isSecondary ? Math.min(size, 14) : Math.min(size, 20);
+  const halfW = Math.min(185, Math.max(58, text.length * drawSize * 0.34));
+  const px = Math.max(ARENA.left + halfW + 14, Math.min(ARENA.right - halfW - 14, x));
+  const minY = ARENA.top + 86;
+  const maxY = ARENA.bottom - 34;
+  // Offset slightly above the target so popups stay clear of the actor/player silhouette
+  const baseY = Math.max(minY, Math.min(maxY, y - 42));
 
-  // Deduplicate rapid identical short callouts (e.g. SNAP RESET!) so arena stays uncluttered
+  // Deduplicate rapid identical or secondary callouts so the playfield stays uncluttered
   for (let i = fx.popups.length - 1; i >= 0; i -= 1) {
     const other = fx.popups[i];
-    if (other.text === text && Math.abs(other.x - px) < 520 && Math.abs(other.y - baseY) < 220) {
+    if (other.text === text || (isSecondary && other.secondary && Math.abs(other.x - px) < 260)) {
+      other.text = text;
+      other.color = color;
       other.life = other.maxLife;
       return;
     }
   }
 
   // Systematic vertical slot search (no oscillation) so stacked popups NEVER overlap
-  const rowStep = 34;
-  const offsets = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
+  const rowStep = 36;
+  const offsets = [0, -1, 1, -2, 2, -3, 3, -4, 4];
   let chosenY = baseY;
   for (let k = 0; k < offsets.length; k += 1) {
     const candY = baseY + offsets[k] * rowStep;
@@ -149,8 +154,8 @@ export function spawnScorePopup(fx, x, y, text, color = PALETTE.shardGold, size 
     let collides = false;
     for (let i = 0; i < fx.popups.length; i += 1) {
       const other = fx.popups[i];
-      const horizGap = (other.halfW || 90) + halfW + 14;
-      if (Math.abs(other.x - px) < horizGap && Math.abs(other.y - candY) < 30) {
+      const horizGap = (other.halfW || 84) + halfW + 18;
+      if (Math.abs(other.x - px) < horizGap && Math.abs(other.y - candY) < 34) {
         collides = true;
         break;
       }
@@ -167,12 +172,13 @@ export function spawnScorePopup(fx, x, y, text, color = PALETTE.shardGold, size 
     halfW,
     text,
     color,
-    size,
-    vy: -36,
-    life: 0.85,
-    maxLife: 0.85,
+    size: drawSize,
+    secondary: isSecondary,
+    vy: -32,
+    life: isSecondary ? 0.62 : 0.82,
+    maxLife: isSecondary ? 0.62 : 0.82,
   });
-  if (fx.popups.length > 6) {
+  if (fx.popups.length > 4) {
     fx.popups.shift();
   }
 }

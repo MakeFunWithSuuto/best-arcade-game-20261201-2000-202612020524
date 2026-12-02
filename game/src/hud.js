@@ -78,7 +78,10 @@ export function drawArcadeHud(ctx, world) {
   ctx.font = `800 13px ${FONT_DISPLAY}`;
   ctx.fillStyle = PALETTE.brassBright;
   const modeBadge = mode === 'arcade' ? '' : ` · ${mode.toUpperCase()}`;
-  ctx.fillText(`WAVE ${String(wave).padStart(2, '0')} · ${waveDirector.waveName}${modeBadge}`, CANVAS_SIZE.width * 0.5, 9);
+  const centerHeader = world.screen === 'title'
+    ? `ATTRACT DEMO · WAVE ${String(wave).padStart(2, '0')}`
+    : `WAVE ${String(wave).padStart(2, '0')} · ${waveDirector.waveName}${modeBadge}`;
+  ctx.fillText(centerHeader, CANVAS_SIZE.width * 0.5, 9);
 
   // Chain & Overdrive pill
   const pillW = 316;
